@@ -50,8 +50,7 @@ implementation](https://firebase.google.com/docs/crashlytics/test-implementation
 Documentation
 -------------
 
-To learn more about the structure of the SwiftUI Realtime Database quickstart app, check out the
-documentation [here](./DesignDoc/crashlytics_design_doc.md).
+See [ContentView.swift](./Shared/ContentView.swift) for the SwiftUI crash button and the code that checks for and sends unsent crash reports.
 
 Support
 -------

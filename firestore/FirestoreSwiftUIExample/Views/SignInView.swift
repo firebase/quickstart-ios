@@ -22,6 +22,8 @@ import FirebaseAuth
 
 struct SignInView: View {
   @State private var isSignedIn = false
+  @State private var isShowingSignInError = false
+  @State private var signInErrorMessage = ""
 
   var body: some View {
     NavigationView {
@@ -32,13 +34,20 @@ struct SignInView: View {
         )
           { EmptyView() }
         Button("Sign In Anonymously") {
-          Auth.auth().signInAnonymously { authResult, error in
-            if error == nil {
-              self.isSignedIn = true
+          Auth.auth().signInAnonymously { _, error in
+            if let error = error {
+              print("Anonymous sign-in failed: \(error)")
+              signInErrorMessage = error.localizedDescription
+              isShowingSignInError = true
             } else {
-              print(error!)
+              isSignedIn = true
             }
           }
+        }
+        .alert("Sign-In Failed", isPresented: $isShowingSignInError) {
+          Button("OK", role: .cancel) {}
+        } message: {
+          Text(signInErrorMessage)
         }
       }
     }

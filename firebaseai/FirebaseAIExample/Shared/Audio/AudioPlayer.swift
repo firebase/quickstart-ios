@@ -17,14 +17,14 @@ import Foundation
 import OSLog
 
 /// Plays back audio through the primary output device.
-class AudioPlayer {
-  private var logger = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "generative-ai")
+nonisolated class AudioPlayer {
+  private let logger = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "generative-ai")
 
   private let engine: AVAudioEngine
   private let inputFormat: AVAudioFormat
   private let outputFormat: AVAudioFormat
   private let playbackNode: AVAudioPlayerNode
-  private var formatConverter: AVAudioConverter
+  private let formatConverter: AVAudioConverter
 
   init(engine: AVAudioEngine, inputFormat: AVAudioFormat, outputFormat: AVAudioFormat) throws {
     self.engine = engine

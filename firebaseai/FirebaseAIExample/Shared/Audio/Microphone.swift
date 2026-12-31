@@ -16,7 +16,7 @@ import Foundation
 import AVFoundation
 
 /// Microphone bindings using Apple's AudioEngine API.
-class Microphone {
+nonisolated class Microphone {
   /// Data recorded from the microphone.
   public let audio: AsyncStream<AVAudioPCMBuffer>
   private let audioQueue: AsyncStream<AVAudioPCMBuffer>.Continuation
@@ -45,9 +45,9 @@ class Microphone {
 
     // 50ms buffer size for balancing latency and cpu overhead
     let targetBufferSize = UInt32(inputNode.outputFormat(forBus: 0).sampleRate / 20)
+    let audioQueue = self.audioQueue
     inputNode
-      .installTap(onBus: 0, bufferSize: targetBufferSize, format: nil) { [weak self] buffer, _ in
-        guard let self else { return }
+      .installTap(onBus: 0, bufferSize: targetBufferSize, format: nil) { buffer, _ in
         audioQueue.yield(buffer)
       }
   }

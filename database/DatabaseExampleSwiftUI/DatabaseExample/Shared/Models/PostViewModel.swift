@@ -35,7 +35,12 @@ class PostViewModel: ObservableObject, Identifiable {
 
   // setup instance of FIRDatabaseReference for reading and writing data
   private var ref = Database.root
-  private var refHandle: DatabaseHandle?
+  // One handle per listener, so that each can be removed on its own. The row and the
+  // detail view both watch `posts/<id>` for stars, since the row can disappear while the
+  // detail view is showing. The comments listener watches `post-comments/<id>`.
+  private var postHandle: DatabaseHandle?
+  private var detailPostHandle: DatabaseHandle?
+  private var commentsHandle: DatabaseHandle?
 
   init(id: String, uid: String, author: String, title: String, body: String) {
     self.id = id
@@ -66,6 +71,35 @@ class PostViewModel: ObservableObject, Identifiable {
     refreshIsStarred()
   }
 
+  deinit {
+    // The observer closures only hold `self` weakly, so deinit can run while a
+    // listener is still registered. Detach them all so nothing outlives the view model.
+    removeStarsObserver()
+    removeDetailStarsObserver()
+    removeCommentsObserver()
+  }
+
+  private func removeStarsObserver() {
+    if let postHandle = postHandle {
+      ref.child("posts").child(id).removeObserver(withHandle: postHandle)
+      self.postHandle = nil
+    }
+  }
+
+  private func removeDetailStarsObserver() {
+    if let detailPostHandle = detailPostHandle {
+      ref.child("posts").child(id).removeObserver(withHandle: detailPostHandle)
+      self.detailPostHandle = nil
+    }
+  }
+
+  private func removeCommentsObserver() {
+    if let commentsHandle = commentsHandle {
+      ref.child("post-comments").child(id).removeObserver(withHandle: commentsHandle)
+      self.commentsHandle = nil
+    }
+  }
+
   private func refreshIsStarred() {
     isStarred = {
       if let uid = getCurrentUserID() {
@@ -93,9 +127,13 @@ class PostViewModel: ObservableObject, Identifiable {
     }
   }
 
-  func fetchComments() {
+  private func fetchComments() {
     let commentRef = ref.child("post-comments").child(id)
-    refHandle = commentRef.observe(DataEventType.value, with: { snapshot in
+    // onAppear can fire again without a matching onDisappear, so drop the
+    // previous listener first to avoid stacking them up.
+    removeCommentsObserver()
+    commentsHandle = commentRef.observe(DataEventType.value, with: { [weak self] snapshot in
+      guard let self = self else { return }
       guard let comments = snapshot.value as? [String: [String: Any]] else { return }
       let sortedComments = comments.sorted(by: { $0.key > $1.key })
       self.comments = sortedComments.compactMap { Comment(id: $0, dict: $1) }
@@ -137,8 +175,19 @@ class PostViewModel: ObservableObject, Identifiable {
   }
 
   private func updateStars() {
+    removeStarsObserver()
+    postHandle = observeStars()
+  }
+
+  private func updateDetailStars() {
+    removeDetailStarsObserver()
+    detailPostHandle = observeStars()
+  }
+
+  private func observeStars() -> DatabaseHandle {
     let postListRef = ref.child("posts").child(id)
-    refHandle = postListRef.observe(DataEventType.value, with: { snapshot in
+    return postListRef.observe(DataEventType.value, with: { [weak self] snapshot in
+      guard let self = self else { return }
       guard let post = snapshot.value as? [String: AnyObject] else { return }
       self.starCount = post["starCount"] as? Int ?? 0
       self.userIDsStarredBy = post["userIDsStarredBy"] as? [String: Bool] ?? [:]
@@ -180,16 +229,19 @@ class PostViewModel: ObservableObject, Identifiable {
     updateStars()
   }
 
-  // remove all handlers when current view disappears
+  // remove the row's stars listener when the post row disappears
   func onViewDisappear() {
-    if let refHandle = refHandle {
-      ref.child("posts").child(id).removeObserver(withHandle: refHandle)
-    }
+    removeStarsObserver()
   }
 
+  func onDetailViewAppear() {
+    updateDetailStars()
+    fetchComments()
+  }
+
+  // remove the detail view's listeners when it disappears
   func onDetailViewDisappear() {
-    if let refHandle = refHandle {
-      ref.child("post-comments").child(id).removeObserver(withHandle: refHandle)
-    }
+    removeDetailStarsObserver()
+    removeCommentsObserver()
   }
 }

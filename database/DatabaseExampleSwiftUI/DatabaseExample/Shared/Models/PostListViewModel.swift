@@ -29,6 +29,12 @@ class PostListViewModel: ObservableObject {
   // The handle has to be handed back to the same reference it came from.
   private var observedRef: DatabaseReference?
 
+  deinit {
+    // The observer closure holds `self` weakly, so make sure a listener that
+    // outlived the view is detached when the view model goes away.
+    removeObserver()
+  }
+
   // function called when error occurs
   private func showAlertMessage(message: String) {
     alertMessage = message
@@ -99,12 +105,6 @@ class PostListViewModel: ObservableObject {
         self.posts = sortedValues.compactMap { PostViewModel(id: $0, dict: $1) }
       }
     })
-  }
-
-  deinit {
-    // The observer closure holds `self` weakly, so make sure a listener that
-    // outlived the view is detached when the view model goes away.
-    removeObserver()
   }
 
   func onViewDisappear() {

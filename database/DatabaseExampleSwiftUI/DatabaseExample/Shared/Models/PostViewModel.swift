@@ -71,13 +71,22 @@ class PostViewModel: ObservableObject, Identifiable {
 
   deinit {
     // The observer closures only hold `self` weakly, so deinit can run while a
-    // listener is still registered. Hand each handle back to the reference it
-    // was registered on so nothing outlives the view model.
+    // listener is still registered. Detach both so nothing outlives the view model.
+    removeStarsObserver()
+    removeCommentsObserver()
+  }
+
+  private func removeStarsObserver() {
     if let postHandle = postHandle {
       ref.child("posts").child(id).removeObserver(withHandle: postHandle)
+      self.postHandle = nil
     }
+  }
+
+  private func removeCommentsObserver() {
     if let commentsHandle = commentsHandle {
       ref.child("post-comments").child(id).removeObserver(withHandle: commentsHandle)
+      self.commentsHandle = nil
     }
   }
 
@@ -110,11 +119,9 @@ class PostViewModel: ObservableObject, Identifiable {
 
   func fetchComments() {
     let commentRef = ref.child("post-comments").child(id)
-    // onAppear fires again every time the view comes back, bail out of the
-    // previous listener first so we don't stack them up.
-    if let commentsHandle = commentsHandle {
-      commentRef.removeObserver(withHandle: commentsHandle)
-    }
+    // onAppear can fire again without a matching onDisappear, so drop the
+    // previous listener first to avoid stacking them up.
+    removeCommentsObserver()
     commentsHandle = commentRef.observe(DataEventType.value, with: { [weak self] snapshot in
       guard let self = self else { return }
       guard let comments = snapshot.value as? [String: [String: Any]] else { return }
@@ -158,10 +165,8 @@ class PostViewModel: ObservableObject, Identifiable {
   }
 
   private func updateStars() {
+    removeStarsObserver()
     let postListRef = ref.child("posts").child(id)
-    if let postHandle = postHandle {
-      postListRef.removeObserver(withHandle: postHandle)
-    }
     postHandle = postListRef.observe(DataEventType.value, with: { [weak self] snapshot in
       guard let self = self else { return }
       guard let post = snapshot.value as? [String: AnyObject] else { return }
@@ -205,18 +210,13 @@ class PostViewModel: ObservableObject, Identifiable {
     updateStars()
   }
 
-  // remove all handlers when current view disappears
+  // remove the stars listener when the post row disappears
   func onViewDisappear() {
-    if let postHandle = postHandle {
-      ref.child("posts").child(id).removeObserver(withHandle: postHandle)
-      self.postHandle = nil
-    }
+    removeStarsObserver()
   }
 
+  // remove the comments listener when the detail view disappears
   func onDetailViewDisappear() {
-    if let commentsHandle = commentsHandle {
-      ref.child("post-comments").child(id).removeObserver(withHandle: commentsHandle)
-      self.commentsHandle = nil
-    }
+    removeCommentsObserver()
   }
 }

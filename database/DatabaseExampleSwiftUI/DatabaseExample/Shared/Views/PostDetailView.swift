@@ -86,7 +86,7 @@ struct PostDetailView: View {
     }
     .padding()
     .onAppear {
-      post.fetchComments()
+      post.onDetailViewAppear()
     }
     .onDisappear {
       post.onDetailViewDisappear()

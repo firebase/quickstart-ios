@@ -35,9 +35,11 @@ class PostViewModel: ObservableObject, Identifiable {
 
   // setup instance of FIRDatabaseReference for reading and writing data
   private var ref = Database.root
-  // One handle per listener. The stars listener watches `posts/<id>` and the
-  // comments listener watches `post-comments/<id>`, so they can't share a slot.
+  // One handle per listener, so that each can be removed on its own. The row and the
+  // detail view both watch `posts/<id>` for stars, since the row can disappear while the
+  // detail view is showing. The comments listener watches `post-comments/<id>`.
   private var postHandle: DatabaseHandle?
+  private var detailPostHandle: DatabaseHandle?
   private var commentsHandle: DatabaseHandle?
 
   init(id: String, uid: String, author: String, title: String, body: String) {
@@ -71,8 +73,9 @@ class PostViewModel: ObservableObject, Identifiable {
 
   deinit {
     // The observer closures only hold `self` weakly, so deinit can run while a
-    // listener is still registered. Detach both so nothing outlives the view model.
+    // listener is still registered. Detach them all so nothing outlives the view model.
     removeStarsObserver()
+    removeDetailStarsObserver()
     removeCommentsObserver()
   }
 
@@ -80,6 +83,13 @@ class PostViewModel: ObservableObject, Identifiable {
     if let postHandle = postHandle {
       ref.child("posts").child(id).removeObserver(withHandle: postHandle)
       self.postHandle = nil
+    }
+  }
+
+  private func removeDetailStarsObserver() {
+    if let detailPostHandle = detailPostHandle {
+      ref.child("posts").child(id).removeObserver(withHandle: detailPostHandle)
+      self.detailPostHandle = nil
     }
   }
 
@@ -117,7 +127,7 @@ class PostViewModel: ObservableObject, Identifiable {
     }
   }
 
-  func fetchComments() {
+  private func fetchComments() {
     let commentRef = ref.child("post-comments").child(id)
     // onAppear can fire again without a matching onDisappear, so drop the
     // previous listener first to avoid stacking them up.
@@ -166,8 +176,17 @@ class PostViewModel: ObservableObject, Identifiable {
 
   private func updateStars() {
     removeStarsObserver()
+    postHandle = observeStars()
+  }
+
+  private func updateDetailStars() {
+    removeDetailStarsObserver()
+    detailPostHandle = observeStars()
+  }
+
+  private func observeStars() -> DatabaseHandle {
     let postListRef = ref.child("posts").child(id)
-    postHandle = postListRef.observe(DataEventType.value, with: { [weak self] snapshot in
+    return postListRef.observe(DataEventType.value, with: { [weak self] snapshot in
       guard let self = self else { return }
       guard let post = snapshot.value as? [String: AnyObject] else { return }
       self.starCount = post["starCount"] as? Int ?? 0
@@ -210,13 +229,19 @@ class PostViewModel: ObservableObject, Identifiable {
     updateStars()
   }
 
-  // remove the stars listener when the post row disappears
+  // remove the row's stars listener when the post row disappears
   func onViewDisappear() {
     removeStarsObserver()
   }
 
-  // remove the comments listener when the detail view disappears
+  func onDetailViewAppear() {
+    updateDetailStars()
+    fetchComments()
+  }
+
+  // remove the detail view's listeners when it disappears
   func onDetailViewDisappear() {
+    removeDetailStarsObserver()
     removeCommentsObserver()
   }
 }

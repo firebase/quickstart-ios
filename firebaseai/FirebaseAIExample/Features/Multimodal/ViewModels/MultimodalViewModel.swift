@@ -106,6 +106,7 @@ class MultimodalViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       inProgress = true
       defer {
         if !Task.isCancelled {
@@ -171,6 +172,7 @@ class MultimodalViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       inProgress = true
       defer {
         if !Task.isCancelled {

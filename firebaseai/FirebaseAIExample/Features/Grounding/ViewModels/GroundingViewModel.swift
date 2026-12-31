@@ -97,6 +97,7 @@ class GroundingViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       busy = true
       defer {
         if !Task.isCancelled {
@@ -150,6 +151,7 @@ class GroundingViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       busy = true
       defer {
         if !Task.isCancelled {

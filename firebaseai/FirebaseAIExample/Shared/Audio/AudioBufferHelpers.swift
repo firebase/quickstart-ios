@@ -14,7 +14,7 @@
 
 import AVFoundation
 
-extension AVAudioPCMBuffer {
+nonisolated extension AVAudioPCMBuffer {
   /// Creates a new `AVAudioPCMBuffer` from a `Data` struct.
   ///
   /// Only works with interleaved data.
@@ -52,7 +52,7 @@ extension AVAudioPCMBuffer {
   }
 }
 
-extension AVAudioConverter {
+nonisolated extension AVAudioConverter {
   /// Uses the converter to convert the provided `buffer`.
   ///
   /// Will handle determining the proper frame capacity, ensuring formats align, and propagating any

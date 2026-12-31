@@ -17,7 +17,7 @@ import Foundation
 import OSLog
 
 /// Plays back audio through the primary output device.
-class AudioPlayer {
+nonisolated class AudioPlayer {
   private var logger = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "generative-ai")
 
   private let engine: AVAudioEngine

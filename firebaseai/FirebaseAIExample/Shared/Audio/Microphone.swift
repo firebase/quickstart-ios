@@ -16,7 +16,7 @@ import Foundation
 import AVFoundation
 
 /// Microphone bindings using Apple's AudioEngine API.
-class Microphone {
+nonisolated class Microphone {
   /// Data recorded from the microphone.
   public let audio: AsyncStream<AVAudioPCMBuffer>
   private let audioQueue: AsyncStream<AVAudioPCMBuffer>.Continuation

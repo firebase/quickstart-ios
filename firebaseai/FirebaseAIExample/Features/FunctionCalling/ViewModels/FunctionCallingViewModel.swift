@@ -113,6 +113,11 @@ class FunctionCallingViewModel: ObservableObject {
       let systemMessage = ChatMessage.pending(participant: .other)
       let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         let responseStream = try chat.sendMessageStream(text)
@@ -131,6 +136,8 @@ class FunctionCallingViewModel: ObservableObject {
           }
         }
 
+        guard !Task.isCancelled else { return }
+
         // On functionCalls, never keep reading the old stream or call the second API inside the first for-loop.
         // Start a NEW stream only after the function response turn is sent.
         if !functionCalls.isEmpty {
@@ -139,8 +146,6 @@ class FunctionCallingViewModel: ObservableObject {
             responseMessageID: responseMessageID
           )
         }
-      } catch is CancellationError {
-        return
       } catch {
         guard !Task.isCancelled else { return }
         self.error = error
@@ -176,6 +181,11 @@ class FunctionCallingViewModel: ObservableObject {
       let systemMessage = ChatMessage.pending(participant: .other)
       let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         let response = try await chat.sendMessage(text)
@@ -192,8 +202,6 @@ class FunctionCallingViewModel: ObservableObject {
             messages[index].pending = false
           }
         }
-      } catch is CancellationError {
-        return
       } catch {
         guard !Task.isCancelled else { return }
         self.error = error

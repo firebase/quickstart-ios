@@ -113,6 +113,11 @@ class GroundingViewModel: ObservableObject {
       let systemMessage = ChatMessage.pending(participant: .other)
       let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         let responseStream = try chat.sendMessageStream(text)
@@ -130,8 +135,6 @@ class GroundingViewModel: ObservableObject {
             }
           }
         }
-      } catch is CancellationError {
-        return
       } catch {
         guard !Task.isCancelled else { return }
         self.error = error
@@ -167,6 +170,11 @@ class GroundingViewModel: ObservableObject {
       let systemMessage = ChatMessage.pending(participant: .other)
       let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         var response: GenerateContentResponse?
@@ -186,8 +194,6 @@ class GroundingViewModel: ObservableObject {
             }
           }
         }
-      } catch is CancellationError {
-        return
       } catch {
         guard !Task.isCancelled else { return }
         self.error = error

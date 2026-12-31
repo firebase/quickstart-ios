@@ -119,6 +119,11 @@ class MultimodalViewModel: ObservableObject {
       let systemMessage = ChatMessage.pending(participant: .other)
       let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         var parts: [any PartsRepresentable] = [text]
@@ -151,8 +156,6 @@ class MultimodalViewModel: ObservableObject {
             messages[index].content = (messages[index].content ?? "") + text
           }
         }
-      } catch is CancellationError {
-        return
       } catch {
         guard !Task.isCancelled else { return }
         self.error = error
@@ -185,6 +188,11 @@ class MultimodalViewModel: ObservableObject {
       let systemMessage = ChatMessage.pending(participant: .other)
       let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         var parts: [any PartsRepresentable] = [text]
@@ -217,8 +225,6 @@ class MultimodalViewModel: ObservableObject {
           messages[index].content = responseText
           messages[index].pending = false
         }
-      } catch is CancellationError {
-        return
       } catch {
         guard !Task.isCancelled else { return }
         self.error = error

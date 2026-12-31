@@ -144,22 +144,20 @@ class RestaurantsTableViewController: UIViewController, UITableViewDataSource, U
     if underlyingAuth.currentUser == nil {
       underlyingAuth.signInAnonymously { [weak self] _, error in
         guard let error = error else { return }
-        print("Anonymous sign-in failed: \(error.localizedDescription)")
-        DispatchQueue.main.async {
-          guard let self = self, self.viewIfLoaded?.window != nil else { return }
-          var presenter: UIViewController = self
-          while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
-            presenter = presented
-          }
-          guard !(presenter is UIAlertController) else { return }
-          let alert = UIAlertController(
-            title: "Sign-In Failed",
-            message: error.localizedDescription,
-            preferredStyle: .alert
-          )
-          alert.addAction(UIAlertAction(title: "OK", style: .default))
-          presenter.present(alert, animated: true)
+        print("Anonymous sign-in failed: \(error)")
+        guard let self = self, self.viewIfLoaded?.window != nil else { return }
+        var presenter: UIViewController = self
+        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
+          presenter = presented
         }
+        guard !(presenter is UIAlertController) else { return }
+        let alert = UIAlertController(
+          title: "Sign-In Failed",
+          message: error.localizedDescription,
+          preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        presenter.present(alert, animated: true)
       }
     }
   }

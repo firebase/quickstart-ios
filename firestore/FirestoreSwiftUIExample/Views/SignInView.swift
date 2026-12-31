@@ -36,7 +36,7 @@ struct SignInView: View {
         Button("Sign In Anonymously") {
           Auth.auth().signInAnonymously { _, error in
             if let error = error {
-              print("Anonymous sign-in failed: \(error.localizedDescription)")
+              print("Anonymous sign-in failed: \(error)")
               signInErrorMessage = error.localizedDescription
               isShowingSignInError = true
             } else {

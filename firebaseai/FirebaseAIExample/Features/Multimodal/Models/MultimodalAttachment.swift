@@ -157,15 +157,16 @@ extension MultimodalAttachment {
   public static func fromFilePickerItem(from url: URL) async throws -> MultimodalAttachment {
     try validateFileType(url: url)
 
+    let didStartAccessing = url.startAccessingSecurityScopedResource()
+    defer {
+      if didStartAccessing {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+
     do {
       let data = try await Task.detached(priority: .utility) {
-        let didStartAccessing = url.startAccessingSecurityScopedResource()
-        defer {
-          if didStartAccessing {
-            url.stopAccessingSecurityScopedResource()
-          }
-        }
-        return try Data(contentsOf: url)
+        try Data(contentsOf: url)
       }.value
 
       let mimeType = Self.getMimeType(for: url)

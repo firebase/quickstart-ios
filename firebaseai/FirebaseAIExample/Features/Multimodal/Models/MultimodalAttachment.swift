@@ -82,11 +82,11 @@ extension MultimodalAttachment: View {
 extension MultimodalAttachment {
   public static let supportedFileExtensions: Set<String> = [
     // Images
-    "png", "jpeg", "webp",
+    "png", "jpeg", "jpg", "webp",
     // Video
     "flv", "mov", "mpeg", "mpegps", "mpg", "mp4", "webm", "wmv", "3gpp",
     // Audio
-    "aac", "flac", "mp3", "mpa", "mpeg", "mpga", "mp4", "opus", "pcm", "wav", "webm",
+    "aac", "flac", "m4a", "mp3", "mpa", "mpeg", "mpga", "mp4", "opus", "pcm", "wav", "webm",
     // Documents
     "pdf", "txt",
   ]
@@ -115,7 +115,8 @@ extension MultimodalAttachment {
   }
 
   public static func validatePhotoType(_ item: PhotosPickerItem) throws -> String {
-    guard let fileExtension = item.supportedContentTypes.first?.preferredFilenameExtension else {
+    guard let fileExtension = item.supportedContentTypes.first?.preferredFilenameExtension?
+      .lowercased() else {
       throw MultimodalAttachmentError.unsupportedFileType(extension: "No extension")
     }
 
@@ -155,6 +156,13 @@ extension MultimodalAttachment {
 
   public static func fromFilePickerItem(from url: URL) async throws -> MultimodalAttachment {
     try validateFileType(url: url)
+
+    let didStartAccessing = url.startAccessingSecurityScopedResource()
+    defer {
+      if didStartAccessing {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
 
     do {
       let data = try await Task.detached(priority: .utility) {
@@ -218,7 +226,7 @@ extension MultimodalAttachment {
     // Images
     case "png":
       return "image/png"
-    case "jpeg":
+    case "jpeg", "jpg":
       return "image/jpeg"
     case "webp":
       return "image/webp"
@@ -250,7 +258,7 @@ extension MultimodalAttachment {
       return "audio/flac"
     case "mp3":
       return "audio/mp3"
-    case "mpa":
+    case "m4a", "mpa":
       return "audio/m4a"
     // TODO: Find a more accurate way to determine the MIME type.
     // Commented out to silence the warning "Literal value is already handled by previous pattern;
@@ -271,6 +279,8 @@ extension MultimodalAttachment {
     //    return "audio/mp4"
     case "opus":
       return "audio/opus"
+    case "pcm":
+      return "audio/pcm"
     case "wav":
       return "audio/wav"
     // TODO: Find a more accurate way to determine the MIME type.

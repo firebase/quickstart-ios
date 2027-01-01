@@ -88,6 +88,8 @@ class FunctionCallingViewModel: ObservableObject {
 
   func stop() {
     chatTask?.cancel()
+    chatTask = nil
+    busy = false
     error = nil
   }
 
@@ -95,9 +97,12 @@ class FunctionCallingViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       busy = true
       defer {
-        busy = false
+        if !Task.isCancelled {
+          busy = false
+        }
       }
 
       // first, add the user's message to the chat
@@ -106,7 +111,13 @@ class FunctionCallingViewModel: ObservableObject {
 
       // add a pending message while we're waiting for a response from the backend
       let systemMessage = ChatMessage.pending(participant: .other)
+      let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         let responseStream = try chat.sendMessageStream(text)
@@ -114,29 +125,38 @@ class FunctionCallingViewModel: ObservableObject {
         var functionCalls = [FunctionCallPart]()
 
         for try await chunk in responseStream {
+          guard !Task.isCancelled,
+            let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
           if !chunk.functionCalls.isEmpty {
             functionCalls.append(contentsOf: chunk.functionCalls)
           }
           if let text = chunk.text {
-            messages[messages.count - 1]
-              .content = (messages[messages.count - 1].content ?? "") + text
-            messages[messages.count - 1].pending = false
+            messages[index].content = (messages[index].content ?? "") + text
+            messages[index].pending = false
           }
         }
+
+        guard !Task.isCancelled else { return }
 
         // On functionCalls, never keep reading the old stream or call the second API inside the first for-loop.
         // Start a NEW stream only after the function response turn is sent.
         if !functionCalls.isEmpty {
-          try await handleFunctionCallsStreaming(functionCalls)
+          try await handleFunctionCallsStreaming(
+            functionCalls,
+            responseMessageID: responseMessageID
+          )
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self.error = error
-        print(error.localizedDescription)
+        print("Error sending message: \(error)")
         let errorMessage = ChatMessage(content: "An error occurred. Please try again.",
                                        participant: .other,
                                        error: error,
                                        pending: false)
-        messages[messages.count - 1] = errorMessage
+        if let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
+          messages[index] = errorMessage
+        }
       }
     }
   }
@@ -145,9 +165,12 @@ class FunctionCallingViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       busy = true
       defer {
-        busy = false
+        if !Task.isCancelled {
+          busy = false
+        }
       }
 
       // first, add the user's message to the chat
@@ -156,33 +179,46 @@ class FunctionCallingViewModel: ObservableObject {
 
       // add a pending message while we're waiting for a response from the backend
       let systemMessage = ChatMessage.pending(participant: .other)
+      let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         let response = try await chat.sendMessage(text)
 
+        guard !Task.isCancelled else { return }
+
         if !response.functionCalls.isEmpty {
-          try await handleFunctionCalls(response)
+          try await handleFunctionCalls(response, responseMessageID: responseMessageID)
         } else {
-          if let responseText = response.text {
+          if let responseText = response.text,
+            let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
             // replace pending message with backend response
-            messages[messages.count - 1].content = responseText
-            messages[messages.count - 1].pending = false
+            messages[index].content = responseText
+            messages[index].pending = false
           }
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self.error = error
-        print(error.localizedDescription)
+        print("Error sending message: \(error)")
         let errorMessage = ChatMessage(content: "An error occurred. Please try again.",
                                        participant: .other,
                                        error: error,
                                        pending: false)
-        messages[messages.count - 1] = errorMessage
+        if let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
+          messages[index] = errorMessage
+        }
       }
     }
   }
 
-  private func handleFunctionCallsStreaming(_ functionCalls: [FunctionCallPart]) async throws {
+  private func handleFunctionCallsStreaming(_ functionCalls: [FunctionCallPart],
+                                            responseMessageID: UUID) async throws {
     var functionResponses = [FunctionResponsePart]()
 
     for functionCall in functionCalls {
@@ -216,6 +252,8 @@ class FunctionCallingViewModel: ObservableObject {
         .sendMessageStream([ModelContent(role: "user", parts: functionResponses)])
 
       for try await chunk in finalResponse {
+        guard !Task.isCancelled,
+          let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
         guard let candidate = chunk.candidates.first else {
           throw NSError(
             domain: "FunctionCallingError",
@@ -226,16 +264,16 @@ class FunctionCallingViewModel: ObservableObject {
 
         for part in candidate.content.parts {
           if let textPart = part as? TextPart {
-            messages[messages.count - 1]
-              .content = (messages[messages.count - 1].content ?? "") + textPart.text
-            messages[messages.count - 1].pending = false
+            messages[index].content = (messages[index].content ?? "") + textPart.text
+            messages[index].pending = false
           }
         }
       }
     }
   }
 
-  private func handleFunctionCalls(_ response: GenerateContentResponse) async throws {
+  private func handleFunctionCalls(_ response: GenerateContentResponse,
+                                   responseMessageID: UUID) async throws {
     var functionResponses = [FunctionResponsePart]()
 
     for functionCall in response.functionCalls {
@@ -268,6 +306,9 @@ class FunctionCallingViewModel: ObservableObject {
       let finalResponse = try await chat
         .sendMessage([ModelContent(role: "user", parts: functionResponses)])
 
+      guard !Task.isCancelled,
+        let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
+
       guard let candidate = finalResponse.candidates.first else {
         throw NSError(
           domain: "FunctionCallingError",
@@ -278,9 +319,8 @@ class FunctionCallingViewModel: ObservableObject {
 
       for part in candidate.content.parts {
         if let textPart = part as? TextPart {
-          messages[messages.count - 1]
-            .content = (messages[messages.count - 1].content ?? "") + textPart.text
-          messages[messages.count - 1].pending = false
+          messages[index].content = (messages[index].content ?? "") + textPart.text
+          messages[index].pending = false
         }
       }
     }

@@ -97,6 +97,8 @@ class MultimodalViewModel: ObservableObject {
 
   func stop() {
     chatTask?.cancel()
+    chatTask = nil
+    inProgress = false
     error = nil
   }
 
@@ -104,15 +106,24 @@ class MultimodalViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       inProgress = true
       defer {
-        inProgress = false
+        if !Task.isCancelled {
+          inProgress = false
+        }
       }
 
       let userMessage = ChatMessage(content: text, participant: .user, attachments: attachments)
       messages.append(userMessage)
       let systemMessage = ChatMessage.pending(participant: .other)
+      let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         var parts: [any PartsRepresentable] = [text]
@@ -128,30 +139,37 @@ class MultimodalViewModel: ObservableObject {
           }
         } else {
           for attachment in attachments {
+            guard !Task.isCancelled else { return }
             if let inlineDataPart = await attachment.toInlineDataPart() {
               parts.append(inlineDataPart)
             }
           }
         }
 
+        guard !Task.isCancelled else { return }
+
         attachments.removeAll()
 
         let responseStream = try chat.sendMessageStream(parts)
         for try await chunk in responseStream {
-          messages[messages.count - 1].pending = false
+          guard !Task.isCancelled,
+            let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
+          messages[index].pending = false
           if let text = chunk.text {
-            messages[messages.count - 1]
-              .content = (messages[messages.count - 1].content ?? "") + text
+            messages[index].content = (messages[index].content ?? "") + text
           }
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self.error = error
-        logger.error("\(error.localizedDescription)")
+        logger.error("Error sending message: \(error)")
         let errorMessage = ChatMessage(content: "An error occurred. Please try again.",
                                        participant: .other,
                                        error: error,
                                        pending: false)
-        messages[messages.count - 1] = errorMessage
+        if let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
+          messages[index] = errorMessage
+        }
       }
     }
   }
@@ -160,15 +178,24 @@ class MultimodalViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       inProgress = true
       defer {
-        inProgress = false
+        if !Task.isCancelled {
+          inProgress = false
+        }
       }
       let userMessage = ChatMessage(content: text, participant: .user, attachments: attachments)
       messages.append(userMessage)
 
       let systemMessage = ChatMessage.pending(participant: .other)
+      let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         var parts: [any PartsRepresentable] = [text]
@@ -184,28 +211,37 @@ class MultimodalViewModel: ObservableObject {
           }
         } else {
           for attachment in attachments {
+            guard !Task.isCancelled else { return }
             if let inlineDataPart = await attachment.toInlineDataPart() {
               parts.append(inlineDataPart)
             }
           }
         }
 
+        guard !Task.isCancelled else { return }
+
         attachments.removeAll()
 
         let response = try await chat.sendMessage(parts)
 
+        guard !Task.isCancelled,
+          let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
+
         if let responseText = response.text {
-          messages[messages.count - 1].content = responseText
-          messages[messages.count - 1].pending = false
+          messages[index].content = responseText
+          messages[index].pending = false
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self.error = error
-        logger.error("\(error.localizedDescription)")
+        logger.error("Error sending message: \(error)")
         let errorMessage = ChatMessage(content: "An error occurred. Please try again.",
                                        participant: .other,
                                        error: error,
                                        pending: false)
-        messages[messages.count - 1] = errorMessage
+        if let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
+          messages[index] = errorMessage
+        }
       }
     }
   }

@@ -92,6 +92,8 @@ class ChatViewModel: ObservableObject {
 
   func stop() {
     chatTask?.cancel()
+    chatTask = nil
+    busy = false
     error = nil
   }
 
@@ -99,9 +101,12 @@ class ChatViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       busy = true
       defer {
-        busy = false
+        if !Task.isCancelled {
+          busy = false
+        }
       }
 
       // first, add the user's message to the chat
@@ -110,33 +115,43 @@ class ChatViewModel: ObservableObject {
 
       // add a pending message while we're waiting for a response from the backend
       let systemMessage = ChatMessage.pending(participant: .other)
+      let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         let responseStream = try chat.sendMessageStream(text)
         for try await chunk in responseStream {
-          messages[messages.count - 1].pending = false
+          guard !Task.isCancelled,
+            let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
+          messages[index].pending = false
           if let text = chunk.text {
-            messages[messages.count - 1]
-              .content = (messages[messages.count - 1].content ?? "") + text
+            messages[index].content = (messages[index].content ?? "") + text
           }
 
           if let inlineDataPart = chunk.inlineDataParts.first {
             if let uiImage = UIImage(data: inlineDataPart.data) {
-              messages[messages.count - 1].image = uiImage
+              messages[index].image = uiImage
             } else {
               print("Failed to convert inline data to UIImage")
             }
           }
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self.error = error
-        print(error.localizedDescription)
+        print("Error sending message: \(error)")
         let errorMessage = ChatMessage(content: "An error occurred. Please try again.",
                                        participant: .other,
                                        error: error,
                                        pending: false)
-        messages[messages.count - 1] = errorMessage
+        if let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
+          messages[index] = errorMessage
+        }
       }
     }
   }
@@ -145,9 +160,12 @@ class ChatViewModel: ObservableObject {
     chatTask?.cancel()
 
     chatTask = Task {
+      guard !Task.isCancelled else { return }
       busy = true
       defer {
-        busy = false
+        if !Task.isCancelled {
+          busy = false
+        }
       }
 
       // first, add the user's message to the chat
@@ -156,33 +174,45 @@ class ChatViewModel: ObservableObject {
 
       // add a pending message while we're waiting for a response from the backend
       let systemMessage = ChatMessage.pending(participant: .other)
+      let responseMessageID = systemMessage.id
       messages.append(systemMessage)
+      defer {
+        if Task.isCancelled {
+          messages.removeAll { $0.id == responseMessageID && $0.pending }
+        }
+      }
 
       do {
         var response: GenerateContentResponse?
         response = try await chat.sendMessage(text)
 
+        guard !Task.isCancelled,
+          let index = messages.firstIndex(where: { $0.id == responseMessageID }) else { return }
+
         if let responseText = response?.text {
           // replace pending message with backend response
-          messages[messages.count - 1].content = responseText
-          messages[messages.count - 1].pending = false
+          messages[index].content = responseText
+          messages[index].pending = false
         }
 
         if let inlineDataPart = response?.inlineDataParts.first {
           if let uiImage = UIImage(data: inlineDataPart.data) {
-            messages[messages.count - 1].image = uiImage
+            messages[index].image = uiImage
           } else {
             print("Failed to convert inline data to UIImage")
           }
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self.error = error
-        print(error.localizedDescription)
+        print("Error sending message: \(error)")
         let errorMessage = ChatMessage(content: "An error occurred. Please try again.",
                                        participant: .other,
                                        error: error,
                                        pending: false)
-        messages[messages.count - 1] = errorMessage
+        if let index = messages.firstIndex(where: { $0.id == responseMessageID }) {
+          messages[index] = errorMessage
+        }
       }
     }
   }

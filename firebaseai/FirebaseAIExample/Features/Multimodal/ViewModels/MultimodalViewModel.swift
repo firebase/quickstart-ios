@@ -139,11 +139,14 @@ class MultimodalViewModel: ObservableObject {
           }
         } else {
           for attachment in attachments {
+            guard !Task.isCancelled else { return }
             if let inlineDataPart = await attachment.toInlineDataPart() {
               parts.append(inlineDataPart)
             }
           }
         }
+
+        guard !Task.isCancelled else { return }
 
         attachments.removeAll()
 
@@ -208,11 +211,14 @@ class MultimodalViewModel: ObservableObject {
           }
         } else {
           for attachment in attachments {
+            guard !Task.isCancelled else { return }
             if let inlineDataPart = await attachment.toInlineDataPart() {
               parts.append(inlineDataPart)
             }
           }
         }
+
+        guard !Task.isCancelled else { return }
 
         attachments.removeAll()
 
